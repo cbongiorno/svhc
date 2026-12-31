@@ -24,7 +24,7 @@ A separate run on 1,000 objects with 100 draws and 16 workers measured 261.0 MiB
 
 ## Method
 
-The reference is the PyPI 0.42 source archive with SHA-256 `76698d4e61d26cf11b67d69e864205a05676264649f985d5f3e3348ca2e8dd79`. GitHub master was at 0.29. The baseline commit `0e54b64` restores the released Python 3 source. The optimized package has development version 0.43.dev0.
+The reference is the PyPI 0.42 source archive with SHA-256 `76698d4e61d26cf11b67d69e864205a05676264649f985d5f3e3348ca2e8dd79`. GitHub master was at 0.29. The baseline commit `0e54b64` restores the released Python 3 source. The benchmarks used the development build `0.43.dev0` of SVHC 0.43.
 
 Hardware and software were an Intel Core i7-11850H (8 physical cores, 16 logical CPUs), Linux x86-64, Python 3.11.11, NumPy 1.26.4, SciPy 1.16.3, pandas 2.3.3, fastcluster 1.3.0 and Cython 3.1.2. Timings depend on the machine, its load, and the BLAS configuration. Worker counts are the same in both columns. The 0.42 default with 16 workers was slower than a single worker.
 

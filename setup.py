@@ -3,12 +3,20 @@ from pathlib import Path
 
 from setuptools import Extension, setup
 
+repository = "https://github.com/bongiornoc/svhc"
+description = Path(__file__).with_name("README.md").read_text(encoding="utf-8")
+# PyPI renders the description outside the repository.
+for target in ("examples/SVHC.ipynb", "benchmarks/RESULTS.md", "LICENSE"):
+    description = description.replace(f"]({target})", f"]({repository}/blob/main/{target})")
+
 setup(
     name="svhc",
-    version="0.43.dev0",
+    version="0.43",
     description="Statistically Validated Hierarchical Clustering",
-    long_description=Path("README.md").read_text(encoding="utf-8"),
+    long_description=description,
     long_description_content_type="text/markdown",
+    url=repository,
+    project_urls={"Benchmarks": f"{repository}/blob/main/benchmarks/RESULTS.md"},
     packages=["svhc"],
     package_data={"svhc": ["example/*.dat"]},
     python_requires=">=3.9",

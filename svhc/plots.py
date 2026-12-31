@@ -1,70 +1,14 @@
-import os
-os.environ["OMP_NUM_THREADS"] = "1"
+from collections import defaultdict
+
 import matplotlib.pyplot as plt
-import matplotlib.cm as cmap
-#from metric import StandardDendrogram,OrderArray,ToMemb
 import matplotlib.patches as patches
 import numpy as np
 import seaborn as sns
 import pandas as pd
 import scipy.stats as st
 
-
-from collections import defaultdict,OrderedDict
-
-def ToMemb(nod,N):
-    h = np.array([-1]*N)
-
-    nod = sorted(nod,key=lambda x:len(x),reverse=True)
-    Hn = []
-    sel = {}
-    while True:
-        c = 0
-        for i in range(len(nod)):
-            if i in sel: continue
-            if not all(h[np.array(nod[i])]==-1): continue
-
-            h[np.array(nod[i])]=c
-            sel[i] = None
-            c+=1
-
-        h[h==-1] = np.arange(h.max()+1,(h==-1).sum()+h.max()+1)
-        Hn.append(h)
-        h = np.array([-1]*N)
-        if len(sel)==len(nod):
-            break
-
-    Hn.append(np.arange(N))    
-    return Hn
-
-    
-def StandardDendrogram(H):
-	h = sorted(list(zip(*H)))
-	h = list(map(list,h))
-
-	for j in range(len(h[0])-1):
-		k = OrderedDict.fromkeys(list(zip(*h))[j]).keys()
-		k = dict(zip(k,range(len(k))))
-
-		for i in range(len(h)):
-			h[i][j] = k[h[i][j]]
-
-	j = len(h[0])-1
-
-	k = OrderedDict.fromkeys(list(zip(*h))[j]).keys()
-	k = dict(zip(k,range(len(k))))
-
-	h = sorted(h,key=lambda x:x[-1])
-
-	for i in range(len(h)):
-			h[i][j] = k[h[i][j]]
-			
-	h = list(map(np.array,zip(*h)))
-	return h
-
-def OrderArray(H):
-    return np.array( list(zip(*sorted(zip(H[-1],range(len(H[0]))))))[1] )
-
+from ._bootstrap import correlation
+from .metric import StandardDendrogram, OrderArray, ToMemb
 
 
 def DendroAndCorrDist(x,validated,dendrogram,method='average',xylabel='Objects',file_w=None,color_style='Set1',nan=False,metric='pearson'):
@@ -80,14 +24,8 @@ def DendroAndCorrDist(x,validated,dendrogram,method='average',xylabel='Objects',
 
     validated = [tuple(sorted([rev_ornd[k] for k in K])) for K in validated]
 
-    if nan==False:
-        if metric=='pearson':
-            R = 1 - np.corrcoef(x)
-        elif metric=='spearman':
-            R = 1 - st.spearmanr(x.T)[0]
-    else:
-        R = 1. -np.array(pd.DataFrame(x.T).corr()) 
-    #R = 1.-np.corrcoef(x)
+    corr = correlation(x, metric, nan or np.isnan(x).any())
+    R = 1.0 - corr
 
     validated = sorted(validated,key=len)
 
@@ -171,12 +109,7 @@ def DendroAndCorrDist(x,validated,dendrogram,method='average',xylabel='Objects',
     axarr[0].set_ylabel('Distance',fontsize=18)
     axarr[0].yaxis.set_label_position("right")
 
-    if nan==False:
-        R = np.corrcoef(x)
-    else:
-        R =  np.array(pd.DataFrame(x.T).corr()) 
-
-    ims = axarr[1].imshow(R,vmin=-1,vmax=1,cmap=cm.RdBu_r,interpolation='nearest')
+    ims = axarr[1].imshow(corr,vmin=-1,vmax=1,cmap=cm.RdBu_r,interpolation='nearest')
 
 
     cbar_ax = fig.add_axes([0.95, 0.133, 0.03, 0.4])

@@ -1,108 +1,71 @@
-# Statistically Validated Hierarchical Clustering
+# Statistically Validated Hierarchical Clustering (SVHC)
 
-## Installation
+SVHC tests whether the separation of two child clusters persists when the observations are resampled. It returns a dendrogram, a p-value per tested internal node and the clusters retained after multiple testing.
 
-### On Ubuntu Linux
+This development branch starts from the [Python 3 release on PyPI](https://pypi.org/project/svhc/0.42/). Its public Python entry points match version 0.42. The older GitHub master used Python 2 and a different return type.
 
-```
-$ sudo apt-get install pip python-tk
-$ sudo pip install svhc
-```
+## Install from this checkout
 
-### On Mac OsX
+Use a virtual environment with Python 3.9 or newer.
 
-The easist way to install the library is with easy_install (or with port).
-
-```
-$ sudo easy_install install pip
-$ sudo pip install svhc
+```sh
+python -m pip install .
 ```
 
-if there is a problem with the ssl certificate, then run:
+The build uses Cython and a C compiler for an optional native kernel. A NumPy implementation is available when the extension is absent. To work on the source, install with `python -m pip install -e .` and rebuild after changing the Cython file.
 
-```
-$ curl https://bootstrap.pypa.io/get-pip.py | sudo python
-$ sudo pip install svc
-```
+## Run SVHC in Python
 
-if the last command raise conflicts, then you should try:
+Rows are objects and columns are observations. This example generates data from the included factor model.
 
-```
-$ sudo pip install --ignore-installed svhc
-```
+```python
+from importlib.resources import files
+import numpy as np
+import svhc
 
-Then you can try to call the script:
-```
-$ svhc
-```
-
-if it does not find the script, you can add the path temporaneously with the command:
-```
-export PATH="/Users/$USER/Library/Python/2.7/bin:$PATH"
+np.random.seed(42)
+loadings = np.loadtxt(files("svhc") / "example" / "pattern_example.dat")
+X, reference = svhc.CREATE_DATA(loadings, T=500)
+result = svhc.Find_ValidatedCluster(X, Nt=1000, ncpu=4, random_state=42)
+print(result["validated"])
+print(result["pvalues"])
+svhc.DendroAndCorrDist(X, result["validated"], result["dendrogram"])
+filtered = svhc.FiltMatrix(np.corrcoef(X), result["validated"])
 ```
 
-or permanently with (da provare):
-```
-$ echo "export PATH=$PATH:/Users/$USER/Library/Python/2.7/bin" >>  ~/.bash_profile
-```
-### on Windows
-Install python2.7 and pip by following the instruction at the [link](https://pip.pypa.io/en/stable/installing/#do-i-need-to-install-pip). Then from the prompt
+- The default is average linkage with Pearson correlations and a simple bootstrap. Other choices are `method="single"`, `method="complete"` and `metric="spearman"`.
+- `Nt` sets the number of resamples. `Nt=0` uses the analytical approximation for the difference between **mean** correlations, as in 0.42.
+- `alpha` defaults to 0.05. The root is always included, with a NaN p-value.
+- `ncpu` controls the number of worker threads. For the simple bootstrap, `random_state` accepts a seed or a NumPy random generator. With the default `None`, `np.random.seed` continues to work. A seed gives the same resamples across thread counts.
+- NaNs trigger pairwise-complete correlations. Each pair needs enough common observations and nonzero variance. The optional `bootstrap="meboot"` uses the external MEBOOT sampler, which does not support missing values or the new seed argument.
+- Pass a previous `result["dendrogram"]` as `dendrogram=` to test a fixed tree with the same object order.
 
-```
-pip install svhc
-```
+### Statistical compatibility
 
+The default threshold calculation intentionally preserves 0.42, including its strict first comparison. The bootstrap sorts p-values before thresholding. The analytical path retains tree traversal order, which can select a different set of clusters from applying the same rule to sorted p-values. Consider this distinction before interpreting analytical results. Numerical differences can be larger for nearly identical series, where the variance of a contrast approaches zero.
 
+## Command line
 
-## Usage
+Input is a headerless, tab- or comma-separated file with one object per **column**. Use `--row 1` for one object per row. The three commands below use the same file orientation.
 
-### Generate a Benchmark
-If you want generate a dataset starting from a factor model, then you need a factor loading matrix. It is possible to download an example of such matrix from  the link ([pattern_example.dat](https://github.com/cbongiorno/svhc/blob/master/svhc/example/pattern_example.dat)).
-Then, to generate the data series run:
-
-```
-$ svhc_benchmark pattern_example.dat 500 test
-```
-where 500 is the lenght of the data series. Test is the output name.  The program will produce **test_dataSeries_benchmark.dat**, that is the data matrix (a matrix 500x100), and  **test_cluster_reference.dat**, that is the list of the nodes that belong to each cluster; each line is a different cluster, nodes are comma separated.
-
-If you want to add noise to the data you can use the optional parameter:
-
-```
-$ svhc_benchmark pattern.dat 500 test --noise 0.3
+```sh
+svhc_benchmark svhc/example/pattern_example.dat 500 demo --seed 42
+svhc demo_dataSeries_benchmark.dat 1000 demo --ncpu 4 --seed 42
+svhc_plot demo_dataSeries_benchmark.dat demo_Validated_Cluster.dat demo_dendrogram.dat demo
 ```
 
+The clustering command also writes `demo_pvalues.dat` and `demo_ordering.dat`. The last command creates `demo.pdf`. If you change the linkage or correlation metric, pass the same options to the clustering and plotting commands.
 
-### Evaluate Statistically Validated Hierachical Clusters
+## Performance and verification
 
-To estimate the validated clusters on the dataseries generated in the previous example, you can run:
+For a fixed hierarchy, the average cross-correlation of two subtrees is the scalar product of their sums of standardized rows divided by the product of their sizes. The ordinary average-linkage bootstrap uses this identity to reduce the main calculation from O(N²T) to O(NT) per draw, for N objects and T observations. The initial hierarchy still needs the pairwise correlations. Near ties and degenerate resamples are checked with the original matrix calculation.
 
-```
-$ svhc test_dataSeries_benchmark.dat 1000 test
-```
+The native kernel uses multiplicities of resampled columns and a postorder traversal. It keeps O(T log N) working space for subtree sums per worker, in addition to the data, tree, bounded draw batches and comparison buffers. Spearman ranks are recomputed from each draw's multiplicities, including midranks for ties. For the analytical variance, a matrix contraction replaces the sum over pairs of edges.
 
-where **1000** is the number of bootstrap copies, and **test** is the output name. If you want to use your own dataset, please remember to store your object by columns tab separated and without header of index numbers. Then the algoithm will find the clusters of objects.
-
-Few optional parameters are allowed:
-```
-$ svhc test_dataSeries_benchmark.dat 1000 test --alpha 0.5 --nan 0 --ncpu 1
-```
-where **alpha** is the confidence of the FDR multiple comparison correction (default 0.05); **nan** is a boolean entry that must be fixed to 1 if there are NaN entries in the dataset; **ncpu** is the number of core used for the evaluation of the bootstrap copies (default 1).
-If Nt = 0 then it compute the analytical pvalue.
-
-The program will produce three files: **test_Validated_Cluster.dat**, that is the list (by row) of validated clusters, each row is the list of nodes within the cluster (comma separated); **prova_pvalue.dat** that is the list of pvalues associated to each cluster; **test_dendrogram.dat** that contain the full information of the dendrogram.
-
-### Plot the Dendrogram
-
-To plot the dendrogram with the output of the previous example please run:
-
-```
-$ svhc_plot test_dataSeries_benchmark.dat test_Validated_Cluster.dat test_dendrogram.dat test_pic
+```sh
+python -m pip install pytest
+python -m pytest -q
+python -m benchmarks.compare --objects 1000 --observations 500 --nt 100 --ncpu 4
 ```
 
-the program will procude a **test_pic.pdf**
-
-
-
-
-
-
+See [benchmark results and reproduction instructions](benchmarks/RESULTS.md). The comparison against 0.42 checks the entire dendrogram, all p-values and the ordered list of validated clusters.

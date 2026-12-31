@@ -1,3 +1,2 @@
-#!/bin/bash
-python setup.py install
-
+#!/bin/sh
+exec python -m pip install . "$@"

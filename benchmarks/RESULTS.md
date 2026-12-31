@@ -1,0 +1,50 @@
+# SVHC performance on the reference machine
+
+Each row compares the median of three complete calls to `Find_ValidatedCluster`. The two versions receive the same input and the same sequence of bootstrap draws. The timer includes tree construction, validation and FDR. Imports and file reads are outside the timed section. See the [raw timings in seconds](measurements.jsonl).
+
+| Case | Objects | Draws | Workers | 0.42 | Optimized | Speedup | Groups including root |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pearson | 100 | 1000 | 1 | 1.163 s | 75.45 ms | 15.4× | 8 |
+| Pearson | 100 | 1000 | 16 | 1.974 s | 20.04 ms | 98.5× | 8 |
+| Spearman | 100 | 1000 | 1 | 13.718 s | 90.10 ms | 152.2× | 8 |
+| Pearson, complete | 100 | 1000 | 1 | 0.878 s | 391.48 ms | 2.2× | 29 |
+| Analytical | 100 | 0 | 1 | 21.922 s | 6.75 ms | 3,245.6× | 16 |
+| Pearson, simulated | 1000 | 100 | 1 | 3.653 s | 119.28 ms | 30.6× | 31 |
+| Pearson, simulated | 1000 | 100 | 16 | 2.754 s | 61.59 ms | 44.7× | 31 |
+| Pearson, 5% missing | 100 | 100 | 1 | 1.074 s | 142.99 ms | 7.5× | 2 |
+| Pearson, NumPy only | 100 | 1000 | 1 | 1.306 s | 302.11 ms | 4.3× | 8 |
+
+All nine checks matched the 0.42 dendrogram and ordered validated clusters. All bootstrap p-values matched exactly. The largest absolute difference for analytical p-values was 6.66e-15 on the example. With nearly identical series, numerical errors can be larger because the variance is close to zero. The analytical path retains the legacy FDR order. Sorting the example's analytical p-values before calling the same threshold function gives 8 groups instead of 16, including the root.
+
+A separate run on 1,000 objects with 100 draws and 16 workers measured 257.2 MiB vs 19.1 MiB of peak traced allocations. This is the peak reported by Python's `tracemalloc` during the call. It excludes the preloaded input and can omit allocations made outside Python's memory tracking. See the [separate memory run](memory.jsonl).
+
+## Method
+
+The reference is the PyPI 0.42 source archive with SHA-256 `76698d4e61d26cf11b67d69e864205a05676264649f985d5f3e3348ca2e8dd79`. GitHub master was at 0.29. The local baseline commit `0e54b64` restores the released Python 3 source. The optimized package has development version 0.43.dev0.
+
+Hardware and software were an Intel Core i7-11850H (8 physical cores, 16 logical CPUs), Linux x86-64, Python 3.11.11, NumPy 1.26.4, SciPy 1.16.3, pandas 2.3.3, fastcluster 1.3.0 and Cython 3.1.2. Timings depend on the machine, its load, and the BLAS configuration. Worker counts are the same in both columns. The 0.42 default with 16 workers was slower than a single worker.
+
+Each series has 500 observations. The first five and last rows use the existing 100-series benchmark TSV with SHA-256 `bd775b646fe06b3da2cb672182315b97ddf3148dbd8db44a048bccb6e62b623c`. The file was read with pandas and transposed. It is not distributed with the package. Other rows use independent standard normal samples from `RandomState(9)`. The missing-data row uses a 5% independent mask from that same generator. Each run resets NumPy's seed to 42. The `native` field indicates extension availability. Only the ordinary, complete-data average-linkage bootstrap calls that extension.
+
+## Repeat the comparison
+
+Run from the checkout with the native extension built, the 0.42 dependencies including joblib installed and the shell variable `DATA` pointing to the example TSV. An unpacked PyPI release can replace the archived commit. The simulated cases work without the TSV.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+reference=$(mktemp -d)
+git archive 0e54b64 svhc | tar -x -C "$reference"
+compare_svhc() {
+    python -m benchmarks.compare --reference "$reference" "$@"
+}
+compare_svhc --data "$DATA" --ncpu 1
+compare_svhc --data "$DATA" --ncpu 16
+compare_svhc --data "$DATA" --ncpu 1 --metric spearman
+compare_svhc --data "$DATA" --ncpu 1 --method complete
+compare_svhc --data "$DATA" --nt 0 --ncpu 1
+compare_svhc --objects 1000 --nt 100 --ncpu 1
+compare_svhc --objects 1000 --nt 100 --ncpu 16
+compare_svhc --objects 100 --nt 100 --missing .05 --ncpu 1
+compare_svhc --data "$DATA" --ncpu 1 --numpy
+compare_svhc --objects 1000 --nt 100 --ncpu 16 --memory --repeat 1
+```

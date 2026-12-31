@@ -1,0 +1,1 @@
+{"shape": [1000, 500], "Nt": 100, "ncpu": 16, "metric": "pearson", "method": "average", "missing": 0.0, "native": true, "seed": 42, "before_s": [2.5577812339979573], "after_s": [0.05082798399962485], "validated": 31, "max_abs_error": 0.0, "speedup": 50.32230343853173, "before_peak_bytes": 269709996, "after_peak_bytes": 19988944}

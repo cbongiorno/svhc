@@ -1,33 +1,32 @@
 #!/usr/bin/env python3
-
-import svhc
-import sys
-import pandas as pd
-import numpy as np
 import argparse
 
-if __name__=='__main__':
+import numpy as np
+import pandas as pd
 
-	parser = argparse.ArgumentParser(description='Create a multivariate data series strarting from an input factor loading matrix')
-	parser.add_argument('inputfile', type=str, help='tab separated factor loading matrix')
-	parser.add_argument('T', type=int,  help='length of the data series')
-	parser.add_argument('--noise', type=float, nargs='?', const=0.,  default=0.,  help='noise parameter (0<=noise<=1)')
-	parser.add_argument('--row', type=int, nargs='?', const=1,  default=0,  help='data series is stored by row (default 0. It means NO)')	
-	parser.add_argument('outputfile', type=str,  help='name of the output file')
+from svhc import CREATE_DATA
+from svhc._cli import members
 
-	args = parser.parse_args()
-					
-	inputfile,T,noise = args.inputfile, args.T, args.noise
-	outputfile = args.outputfile
-	row = args.row
 
-	P = np.array(pd.read_csv(inputfile,sep='\t',header=None))
+def main():
+    parser = argparse.ArgumentParser(description='Simulate series from factor loadings')
+    parser.add_argument('inputfile', help='tab-separated factor loading matrix')
+    parser.add_argument('T', type=int, help='series length')
+    parser.add_argument('outputfile', help='output file prefix')
+    parser.add_argument('--noise', type=float, default=0.)
+    parser.add_argument('--row', type=int, nargs='?', const=1, default=0, choices=[0, 1])
+    parser.add_argument('--seed', type=int, help='random seed')
+    args = parser.parse_args()
+    if args.seed is not None:
+        np.random.seed(args.seed)
+    p = pd.read_csv(args.inputfile, sep='\t', header=None).to_numpy()
+    x, groups = CREATE_DATA(p, T=args.T, noise=args.noise)
+    output = pd.DataFrame(x if args.row else x.T)
+    output.to_csv(args.outputfile + '_dataSeries_benchmark.dat', sep='\t',
+                  index=False, header=False)
+    with open(args.outputfile + '_cluster_reference.dat', 'w') as stream:
+        stream.write('\n'.join(map(members, groups)))
 
-	X,comm = svhc.CREATE_DATA(P,T=T,noise=noise)
 
-	if row==1:
-		pd.DataFrame(X).to_csv('%s_dataSeries_benchmark.dat'%outputfile,sep='\t',index=False,header=False)
-	else:
-		pd.DataFrame(X.T).to_csv('%s_dataSeries_benchmark.dat'%outputfile,sep='\t',index=False,header=False)		
-	with open('%s_cluster_reference.dat'%outputfile,'w') as fw:
-		fw.write("\n".join([",".join(list(map(str,comm[i]))) for i in range(len(comm))]))
+if __name__ == '__main__':
+    main()

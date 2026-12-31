@@ -1,3 +1,6 @@
-include README.rst
-include docs/*.txt
-include svhc/*.dat
+include svhc/_kernels.pyx
+include svhc/example/*.dat
+recursive-include tests *.py
+recursive-include benchmarks *.py
+include README.md
+recursive-include benchmarks *.md *.jsonl

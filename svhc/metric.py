@@ -1,11 +1,5 @@
-import os
-os.environ["OMP_NUM_THREADS"] = "1"
 import numpy as np
-import scipy.special as ss
-from collections import defaultdict,OrderedDict
-import matplotlib.pyplot as plt
-import sys
-import pandas as pd
+from collections import OrderedDict
 
 def ToMemb(nod,N):
     h = np.array([-1]*N)
@@ -61,27 +55,20 @@ def OrderArray(H):
     return np.array( list(zip(*sorted(zip(H[-1],range(len(H[0]))))))[1] )
 
 
-def FiltMatrix(R,clust,method='average'):
-	N = R.shape[0]
-
-	Rv = np.identity(N)
-
-	Done = ~np.identity(N).astype(bool)
-
-	C = map(np.array,sorted(clust,key=len))
-
-	for c in C:
-		one = np.zeros(N)
-
-		one[c] = 1
-		if method=='average':
-			Rv[np.where(np.outer(one,one)*Done)] = R[np.where(np.outer(one,one)*Done)].mean()
-		elif method=='complete':
-			 Rv[np.where(np.outer(one,one)*Done)] = R[np.where(np.outer(one,one)*Done)].min()
-		elif method=='single':
-			 Rv[np.where(np.outer(one,one)*Done)] = R[np.where(np.outer(one,one)*Done)].max()
-
-
-		Done[np.where(np.outer(one,one)*Done)] = False
-
-	return Rv
+def FiltMatrix(R, clust, method='average'):
+    """Filter each off-diagonal pair at its smallest validated cluster."""
+    reduce = {'average': np.mean, 'complete': np.min, 'single': np.max}
+    if method not in reduce:
+        raise ValueError("method must be 'average', 'complete' or 'single'")
+    result = np.eye(len(R))
+    assigned = np.eye(len(R), dtype=bool)
+    for cluster in sorted(clust, key=len):
+        # Only visit this cluster's submatrix. Sorting retains the original
+        # row-major reduction order, even for a non-symmetric input.
+        ids = np.unique(np.asarray(cluster, dtype=np.intp))
+        i, j = np.nonzero(~assigned[np.ix_(ids, ids)])
+        if len(i):
+            rows, cols = ids[i], ids[j]
+            result[rows, cols] = reduce[method](R[rows, cols])
+            assigned[rows, cols] = True
+    return result

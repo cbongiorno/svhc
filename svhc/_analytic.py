@@ -88,7 +88,7 @@ def analytic_pvalues(distance, nobs, dendrogram):
                 keys.append(key)
                 contrasts.append(_contrast(corr, *dendrogram[key], sibling, child is left))
 
-    # Keep the original iteration order, including for the FDR step.
+    # Keep the node mapping in tree order. FDR ranks both kinds of tests.
     if not keys:
         return []
     mean, variance = np.asarray(contrasts).T

@@ -4,23 +4,27 @@ Each row compares the median of three complete calls to `Find_ValidatedCluster`.
 
 | Case | Objects | Draws | Workers | 0.42 | Optimized | Speedup | Groups including root |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Pearson | 100 | 1000 | 1 | 1.163 s | 75.45 ms | 15.4× | 8 |
-| Pearson | 100 | 1000 | 16 | 1.974 s | 20.04 ms | 98.5× | 8 |
-| Spearman | 100 | 1000 | 1 | 13.718 s | 90.10 ms | 152.2× | 8 |
-| Pearson, complete | 100 | 1000 | 1 | 0.878 s | 391.48 ms | 2.2× | 29 |
-| Analytical | 100 | 0 | 1 | 21.922 s | 6.75 ms | 3,245.6× | 16 |
-| Pearson, simulated | 1000 | 100 | 1 | 3.653 s | 119.28 ms | 30.6× | 31 |
-| Pearson, simulated | 1000 | 100 | 16 | 2.754 s | 61.59 ms | 44.7× | 31 |
-| Pearson, 5% missing | 100 | 100 | 1 | 1.074 s | 142.99 ms | 7.5× | 2 |
-| Pearson, NumPy only | 100 | 1000 | 1 | 1.306 s | 302.11 ms | 4.3× | 8 |
+| Pearson | 100 | 1000 | 1 | 1.107 s | 77.15 ms | 14.3× | 8 |
+| Pearson | 100 | 1000 | 16 | 1.938 s | 18.15 ms | 106.8× | 8 |
+| Spearman | 100 | 1000 | 1 | 12.485 s | 94.61 ms | 132.0× | 8 |
+| Pearson, complete | 100 | 1000 | 1 | 0.880 s | 368.86 ms | 2.4× | 29 |
+| Analytical | 100 | 0 | 1 | 20.553 s | 5.60 ms | 3,667.2× | 8 |
+| Pearson, simulated | 1000 | 100 | 1 | 3.170 s | 98.22 ms | 32.3× | 31 |
+| Pearson, simulated | 1000 | 100 | 16 | 2.523 s | 55.82 ms | 45.2× | 31 |
+| Pearson, 5% missing | 100 | 100 | 1 | 0.978 s | 123.21 ms | 7.9× | 2 |
+| Pearson, NumPy only | 100 | 1000 | 1 | 1.066 s | 255.45 ms | 4.2× | 8 |
 
-All nine checks matched the 0.42 dendrogram and ordered validated clusters. All bootstrap p-values matched exactly. The largest absolute difference for analytical p-values was 6.66e-15 on the example. With nearly identical series, numerical errors can be larger because the variance is close to zero. The analytical path retains the legacy FDR order. Sorting the example's analytical p-values before calling the same threshold function gives 8 groups instead of 16, including the root.
+All nine dendrograms matched version 0.42. All bootstrap p-values and ordered lists of validated clusters matched exactly. The largest absolute difference for analytical p-values was 6.66e-15 on the example. Nearly identical series can be more sensitive to roundoff when the contrast variance approaches zero.
 
-A separate run on 1,000 objects with 100 draws and 16 workers measured 257.2 MiB vs 19.1 MiB of peak traced allocations. This is the peak reported by Python's `tracemalloc` during the call. It excludes the preloaded input and can omit allocations made outside Python's memory tracking. See the [separate memory run](memory.jsonl).
+### Analytical selection changed
+
+The reference returned 16 groups with `Nt=0`. After ranking the same p-values before FDR, SVHC returned 8 groups, including the root. The comparison independently checks this result by passing the ranked 0.42 p-values to the original 0.42 threshold function. On these data the corrected groups match the bootstrap and all eight groups in the factor model. Analytical and bootstrap results need not coincide on other inputs.
+
+A separate run on 1,000 objects with 100 draws and 16 workers measured 261.0 MiB vs 19.1 MiB of peak traced allocations. This is the peak reported by Python's `tracemalloc` during the call. It excludes the preloaded input and can omit allocations made outside Python's memory tracking. See the [separate memory run](memory.jsonl).
 
 ## Method
 
-The reference is the PyPI 0.42 source archive with SHA-256 `76698d4e61d26cf11b67d69e864205a05676264649f985d5f3e3348ca2e8dd79`. GitHub master was at 0.29. The local baseline commit `0e54b64` restores the released Python 3 source. The optimized package has development version 0.43.dev0.
+The reference is the PyPI 0.42 source archive with SHA-256 `76698d4e61d26cf11b67d69e864205a05676264649f985d5f3e3348ca2e8dd79`. GitHub master was at 0.29. The baseline commit `0e54b64` restores the released Python 3 source. The optimized package has development version 0.43.dev0.
 
 Hardware and software were an Intel Core i7-11850H (8 physical cores, 16 logical CPUs), Linux x86-64, Python 3.11.11, NumPy 1.26.4, SciPy 1.16.3, pandas 2.3.3, fastcluster 1.3.0 and Cython 3.1.2. Timings depend on the machine, its load, and the BLAS configuration. Worker counts are the same in both columns. The 0.42 default with 16 workers was slower than a single worker.
 

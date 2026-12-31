@@ -1,52 +1,67 @@
 # Statistically Validated Hierarchical Clustering (SVHC)
 
-SVHC tests whether the separation of two child clusters persists when the observations are resampled. It returns a dendrogram, a p-value per tested internal node and the clusters retained after multiple testing.
+SVHC identifies statistically supported groups at different levels of a dendrogram. For each internal node, it tests how often resampling the observations reverses the order of the node’s merge distance and its parent’s merge distance. The resulting groups can be nested.
 
-This development branch starts from the [Python 3 release on PyPI](https://pypi.org/project/svhc/0.42/). Its public Python entry points match version 0.42. The older GitHub master used Python 2 and a different return type.
+[Method paper](https://doi.org/10.1016/j.physa.2022.126933) · [Example notebook](examples/SVHC.ipynb) · [Benchmarks](benchmarks/RESULTS.md)
 
-## Install from this checkout
+## Installation
 
-Use a virtual environment with Python 3.9 or newer.
+From the repository root, run the following command in a Python 3.9+ virtual environment.
 
 ```sh
 python -m pip install .
 ```
 
-The build uses Cython and a C compiler for an optional native kernel. A NumPy implementation is available when the extension is absent. To work on the source, install with `python -m pip install -e .` and rebuild after changing the Cython file.
+The build uses Cython and a C compiler for the optional native extension. SVHC uses NumPy when the extension is unavailable.
 
-## Run SVHC in Python
+## Quick start
 
-Rows are objects and columns are observations. This example generates data from the included factor model.
+In Python, **each row is an object and each column is an observation**. This example simulates 100 objects with 500 observations from the included factor model.
 
 ```python
 from importlib.resources import files
+
 import numpy as np
 import svhc
 
 np.random.seed(42)
 loadings = np.loadtxt(files("svhc") / "example" / "pattern_example.dat")
 X, reference = svhc.CREATE_DATA(loadings, T=500)
+
 result = svhc.Find_ValidatedCluster(X, Nt=1000, ncpu=4, random_state=42)
-print(result["validated"])
-print(result["pvalues"])
-svhc.DendroAndCorrDist(X, result["validated"], result["dendrogram"])
-filtered = svhc.FiltMatrix(np.corrcoef(X), result["validated"])
+groups = result["validated"]
+print([len(group) for group in groups])
+# [100, 70, 30, 25, 10, 7, 5, 5]
+
+svhc.DendroAndCorrDist(X, groups, result["dendrogram"])
 ```
 
-- The default is average linkage with Pearson correlations and a simple bootstrap. Other choices are `method="single"`, `method="complete"` and `metric="spearman"`.
-- `Nt` sets the number of resamples. `Nt=0` uses the analytical approximation for the difference between **mean** correlations, as in 0.42.
-- `alpha` defaults to 0.05. The root is always included, with a NaN p-value.
-- `ncpu` controls the number of worker threads. For the simple bootstrap, `random_state` accepts a seed or a NumPy random generator. With the default `None`, `np.random.seed` continues to work. A seed gives the same resamples across thread counts.
-- NaNs trigger pairwise-complete correlations. Each pair needs enough common observations and nonzero variance. The optional `bootstrap="meboot"` uses the external MEBOOT sampler, which does not support missing values or the new seed argument.
-- Pass a previous `result["dendrogram"]` as `dendrogram=` to test a fixed tree with the same object order.
+The eight groups in this example match the factor model, including the root. A group can contain other groups, so their sizes need not sum to 100.
 
-### Statistical compatibility
+| Result | Contents |
+| --- | --- |
+| `validated` | Groups of zero-based object indices, largest first. The root is always included. |
+| `pvalues` | Raw p-values keyed by group. The root has no parent and its p-value is `NaN`. |
+| `dendrogram` | The two children of each internal node. Pass it back as `dendrogram=` to reuse the tree with the same object order. |
 
-The default threshold calculation intentionally preserves 0.42, including its strict first comparison. The bootstrap sorts p-values before thresholding. The analytical path retains tree traversal order, which can select a different set of clusters from applying the same rule to sorted p-values. Consider this distinction before interpreting analytical results. Numerical differences can be larger for nearly identical series, where the variance of a contrast approaches zero.
+To filter a correlation matrix using the validated groups, run `svhc.FiltMatrix(np.corrcoef(X), groups)`.
+
+## Validation options
+
+- `Nt=1000` draws 1,000 bootstrap samples. `Nt=0` uses the analytical approximation for the difference between mean correlations.
+- `method` controls linkage. Choose `"average"` (default), `"single"` or `"complete"`. The analytical test always compares means.
+- `metric` selects `"pearson"` (default) or `"spearman"`. With missing values, correlations use observations available for each pair.
+- `alpha=0.05` sets the false discovery rate (FDR) threshold.
+- `ncpu` controls the number of workers. An integer `random_state` reproduces the same simple bootstrap draws across worker counts. Omitting it respects `np.random.seed`.
+- `bootstrap="meboot"` uses the external MEBOOT sampler. It requires complete data and does not accept `random_state`.
+
+### Change to analytical results since 0.42
+
+Version 0.42 applied the FDR thresholds to analytical p-values in tree traversal order. SVHC now ranks p-values from smallest to largest before thresholding in both modes. This can change the groups selected with `Nt=0`. The bootstrap already ranked p-values and retains its previous behavior.
 
 ## Command line
 
-Input is a headerless, tab- or comma-separated file with one object per **column**. Use `--row 1` for one object per row. The three commands below use the same file orientation.
+The CLI reads headerless TSV or CSV files with **one object per column** by default. Use `--row 1` for the Python orientation.
 
 ```sh
 svhc_benchmark svhc/example/pattern_example.dat 500 demo --seed 42
@@ -54,18 +69,16 @@ svhc demo_dataSeries_benchmark.dat 1000 demo --ncpu 4 --seed 42
 svhc_plot demo_dataSeries_benchmark.dat demo_Validated_Cluster.dat demo_dendrogram.dat demo
 ```
 
-The clustering command also writes `demo_pvalues.dat` and `demo_ordering.dat`. The last command creates `demo.pdf`. If you change the linkage or correlation metric, pass the same options to the clustering and plotting commands.
+The clustering command writes the validated groups, p-values, dendrogram and object ordering. The last command saves `demo.pdf`. Use the same `--method` and `--metric` for clustering and plotting.
 
-## Performance and verification
+## Performance
 
-For a fixed hierarchy, the average cross-correlation of two subtrees is the scalar product of their sums of standardized rows divided by the product of their sizes. The ordinary average-linkage bootstrap uses this identity to reduce the main calculation from O(N²T) to O(NT) per draw, for N objects and T observations. The initial hierarchy still needs the pairwise correlations. Near ties and degenerate resamples are checked with the original matrix calculation.
+For average linkage with complete data, SVHC uses sums of standardized rows to compute mean cross-correlations. Once the tree is built, the main bootstrap calculation takes O(NT) work per draw for N objects and T observations. The initial tree still requires pairwise correlations.
 
-The native kernel uses multiplicities of resampled columns and a postorder traversal. It keeps O(T log N) working space for subtree sums per worker, in addition to the data, tree, bounded draw batches and comparison buffers. Spearman ranks are recomputed from each draw's multiplicities, including midranks for ties. For the analytical variance, a matrix contraction replaces the sum over pairs of edges.
+On an Intel Core i7-11850H with 16 workers, 1,000 Pearson bootstrap draws on 100 objects with 500 observations took **18 ms**, compared with **1.94 s** in version 0.42. These are medians of three complete calls. See the [benchmark report](benchmarks/RESULTS.md) for single-worker results, memory usage and reproduction instructions.
 
-```sh
-python -m pip install pytest
-python -m pytest -q
-python -m benchmarks.compare --objects 1000 --observations 500 --nt 100 --ncpu 4
-```
+## Citation
 
-See [benchmark results and reproduction instructions](benchmarks/RESULTS.md). The comparison against 0.42 checks the entire dendrogram, all p-values and the ordered list of validated clusters.
+Christian Bongiorno, Salvatore Miccichè and Rosario N. Mantegna (2022). [Statistically validated hierarchical clustering: Nested partitions in hierarchical trees](https://doi.org/10.1016/j.physa.2022.126933). *Physica A*, **593**, 126933.
+
+[GPL-3.0 license](LICENSE)

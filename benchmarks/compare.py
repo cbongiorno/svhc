@@ -19,7 +19,7 @@ def load_reference(directory):
     spec = importlib.util.spec_from_file_location("svhc_042", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.Find_ValidatedCluster
+    return module
 
 
 def measure(find, x, params, repetitions):
@@ -44,8 +44,18 @@ def peak_bytes(find, x, params):
         tracemalloc.stop()
 
 
-def check(old, new, nt):
-    assert old["validated"] == new["validated"], "different validated clusters"
+def check(old, new, nt, reference_fdr):
+    if nt:
+        expected = old["validated"]
+    else:
+        # Only the analytical 0.42 path fed unsorted tests to FDR.
+        # Apply the *reference* implementation to the same tests by rank.
+        n = len(old["dendrogram"]) + 1
+        root = tuple(range(n))
+        tests = [(p, k) for k, p in old["pvalues"].items() if k != root]
+        tests.sort(key=lambda pair: pair[0] if np.isfinite(pair[0]) else np.inf)
+        expected, _ = reference_fdr(tests, 0.05, n)
+    assert expected == new["validated"], "different validated clusters"
     assert list(old["dendrogram"]) == list(new["dendrogram"])
     for k, parts in old["dendrogram"].items():
         for a, b in zip(parts, new["dendrogram"][k]):
@@ -91,16 +101,18 @@ def main():
                   native=_bootstrap.average_counts is not None, seed=42)
     if args.reference:
         reference = load_reference(args.reference)
-        old, before = measure(reference, x, params, args.repeat)
+        old, before = measure(reference.Find_ValidatedCluster, x, params, args.repeat)
         report["before_s"] = before
+        if args.nt == 0:
+            report["legacy_validated"] = len(old["validated"])
     result, after = measure(svhc.Find_ValidatedCluster, x, params, args.repeat)
     report.update(after_s=after, validated=len(result["validated"]))
     if args.reference:
-        report["max_abs_error"] = check(old, result, args.nt)
+        report["max_abs_error"] = check(old, result, args.nt, reference.FDR)
         report["speedup"] = statistics.median(before) / statistics.median(after)
     if args.memory:
         if args.reference:
-            report["before_peak_bytes"] = peak_bytes(reference, x, params)
+            report["before_peak_bytes"] = peak_bytes(reference.Find_ValidatedCluster, x, params)
         report["after_peak_bytes"] = peak_bytes(svhc.Find_ValidatedCluster, x, params)
     print(json.dumps(report))
 

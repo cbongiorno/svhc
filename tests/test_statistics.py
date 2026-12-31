@@ -1,7 +1,7 @@
 """Small, direct references independent of the optimized reductions."""
 
 from concurrent.futures import ThreadPoolExecutor
-from itertools import product
+from itertools import permutations, product
 
 import numpy as np
 import pandas as pd
@@ -77,8 +77,15 @@ def reference_analytical(r, nobs, tree):
 
 
 def assert_result(actual, expected, n, atol=0):
-    validated, pv = FDR(expected, 0.05, n)
-    assert actual["validated"] == validated
+    # Compute expected decisions independently of the library's FDR code.
+    root = tuple(range(n))
+    ranked = sorted(expected, key=lambda pair: pair[0] if np.isfinite(pair[0]) else np.inf)
+    k = max((i for i, (p, _) in enumerate(ranked, 1)
+             if p < i * 0.05 / len(ranked)), default=0)
+    validated = [root] + [group for _, group in ranked[:k]]
+    pv = {group: value for value, group in expected}
+    pv[root] = np.nan
+    assert actual["validated"] == sorted(validated, key=len, reverse=True)
     assert list(actual["pvalues"]) == list(pv)
     np.testing.assert_allclose(list(actual["pvalues"].values()), list(pv.values()),
                                rtol=0, atol=atol, equal_nan=True)
@@ -193,8 +200,9 @@ def test_almost_identical_series_keep_finite_analytical_variances():
     rng = np.random.RandomState(12)
     x = rng.randn(1, 100) + 1e-5 * rng.randn(16, 100)
     actual = svhc.Find_ValidatedCluster(x, Nt=0)
-    # Match the direct 0.42 calculation on this fixture.
-    assert actual["validated"] == [tuple(range(16)), (5, 11)]
+    # The smallest p-value is about 0.018, above 0.05 / 14 at rank 1.
+    assert actual["validated"] == [tuple(range(16))]
+    assert actual["pvalues"][(5, 11)] == pytest.approx(0.018155, abs=1e-4)
     assert all(np.isfinite(p) for k, p in actual["pvalues"].items() if len(k) < 16)
 
 
@@ -206,3 +214,41 @@ def test_duplicate_series_preserve_one_ulp_roundoff():
     distance = np.full((3, 3), 1.0 - np.nextafter(1., 0.))
     assert analytic_pvalues(distance, 50, tree) == [(0.5, (0, 1))]
     assert np.isnan(analytic_pvalues(np.zeros((3, 3)), 50, tree)[0][0])
+
+
+def test_fdr_ranks_probabilities_without_reassigning_them():
+    # 0.024 passes at rank two. 0.041 must fail at rank three even if
+    # the corresponding node happens to come last in the dendrogram.
+    pairs = [(0.8, (0, 1)), (0.024, (2, 3)), (0.02, (4, 5)), (0.041, (6, 7))]
+    root = tuple(range(8))
+    for sequence in permutations(pairs):
+        groups, values = FDR(sequence, 0.05, 8)
+        assert groups == [root, (4, 5), (2, 3)]
+        assert all(values[key] == p for p, key in pairs)
+        assert np.isnan(values[root])
+
+
+def test_fdr_undefined_contrasts_do_not_inflate_ranks():
+    # The undefined test stays in the family but cannot increase the
+    # rank of 0.03. At rank one its threshold is 0.025.
+    groups, values = FDR([(np.nan, (0, 1)), (0.03, (2, 3))], 0.05, 4)
+    assert groups == [tuple(range(4))]
+    assert np.isnan(values[(0, 1)])
+
+
+def test_analytical_selection_is_independent_of_tree_order():
+    x = np.random.RandomState(1).randn(11, 37)
+    x[1:4] += x[0]
+    tree = dist(1 - np.corrcoef(x), 'average')
+    for ordered in (tree, dict(reversed(list(tree.items())))):
+        result = svhc.Find_ValidatedCluster(x, Nt=0, dendrogram=ordered)
+        assert result["validated"] == [tuple(range(len(x)))]
+
+
+def test_analytical_recovers_example_factor_groups():
+    from importlib.resources import files
+    np.random.seed(42)
+    loadings = np.loadtxt(files("svhc") / "example" / "pattern_example.dat")
+    x, groups = svhc.CREATE_DATA(loadings, T=500)
+    result = svhc.Find_ValidatedCluster(x, Nt=0)
+    assert set(result["validated"]) == set(map(tuple, groups))

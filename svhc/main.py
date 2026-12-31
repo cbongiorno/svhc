@@ -33,16 +33,19 @@ def dist(R, method):
 
 
 def FDR(PV, alpha, N):
-    """Apply the original SVHC threshold and include the root unconditionally."""
+    """Apply the SVHC step-up rule by p-value rank, then include the root."""
     p = np.array([value for value, _ in PV])
     root = tuple(range(N))
     selected = [root]
     if len(p):
         thresholds = np.arange(1, len(p) + 1) * alpha / len(p)
-        passing = np.flatnonzero(p < thresholds)
+        # Analytical tests arrive in tree order. Rank their probabilities
+        # without changing the node mapping or tie order. NaNs sort last
+        # and stay in the denominator, but can never pass the threshold.
+        order = np.argsort(p, kind="stable")
+        passing = np.flatnonzero(p[order] < thresholds)
         if passing.size:
-            cutoff = thresholds[passing[-1]]
-            selected.extend(PV[i][1] for i in np.flatnonzero(p <= cutoff))
+            selected.extend(PV[i][1] for i in order[:passing[-1] + 1])
 
     values = {key: value for value, key in PV}
     values[root] = np.nan

@@ -4,3 +4,4 @@ recursive-include tests *.py
 recursive-include benchmarks *.py
 include README.md
 recursive-include benchmarks *.md *.jsonl
+include examples/SVHC.ipynb

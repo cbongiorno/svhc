@@ -87,7 +87,7 @@ Few optional parameters are allowed:
 $ svhc test_dataSeries_benchmark.dat 1000 test --alpha 0.5 --nan 0 --ncpu 1
 ```
 where **alpha** is the confidence of the FDR multiple comparison correction (default 0.05); **nan** is a boolean entry that must be fixed to 1 if there are NaN entries in the dataset; **ncpu** is the number of core used for the evaluation of the bootstrap copies (default 1).
-
+If Nt = 0 then it compute the analytical pvalue.
 
 The program will produce three files: **test_Validated_Cluster.dat**, that is the list (by row) of validated clusters, each row is the list of nodes within the cluster (comma separated); **prova_pvalue.dat** that is the list of pvalues associated to each cluster; **test_dendrogram.dat** that contain the full information of the dendrogram.
 

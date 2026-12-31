@@ -28,17 +28,15 @@ def CREATE_DATA(P,T=1000,noise=0.,com_ortho=True):
 
     A = st.norm.rvs(0,1,size=(B.shape[1],T))
     if com_ortho==True:
-		A[:P.shape[1]] = _gs(A[:P.shape[1]])
+        A[:P.shape[1]] = _gs(A[:P.shape[1]])
     A =  A/np.linalg.norm(A,axis=1)[np.newaxis].T
 
     X = np.dot(B,A)
     
-    com = map(lambda x:np.where(x)[0],(P>0).T)
+    com = list(map(lambda x:np.where(x)[0],(P>0).T))
     X = st.zscore(X,axis=1)
     
     X = (1.-noise)*X + noise*st.norm.rvs(0,1,size=X.shape)
     
     return X,com
 
-	
-	

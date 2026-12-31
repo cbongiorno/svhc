@@ -3,7 +3,7 @@ from pathlib import Path
 
 from setuptools import Extension, setup
 
-repository = "https://github.com/bongiornoc/svhc"
+repository = "https://github.com/cbongiorno/svhc"
 description = Path(__file__).with_name("README.md").read_text(encoding="utf-8")
 # PyPI renders the description outside the repository.
 for target in ("examples/SVHC.ipynb", "benchmarks/RESULTS.md", "LICENSE"):
